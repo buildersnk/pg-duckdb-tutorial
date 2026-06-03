@@ -1,0 +1,8 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+uv.lock
+
+# Generated lab data (1M-row Parquet is rebuilt via generate_data.py)
+data/

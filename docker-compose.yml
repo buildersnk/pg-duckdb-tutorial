@@ -1,0 +1,77 @@
+# pg_duckdb lab stack
+# ---------------------------------------------------------------------------
+#   postgres (pg_duckdb)  ->  localhost:5432   user=postgres  pass=duckdb
+#   minio  (S3)           ->  localhost:9000   console http://localhost:9001
+#   createbucket          ->  one-shot: makes the 'warehouse' bucket and
+#                              uploads data/sample_1m.parquet into it
+#
+# Usage:
+#   1) uv run python generate_data.py     # creates data/sample_1m.parquet
+#   2) docker compose up -d
+#   3) psql postgres://postgres:duckdb@localhost:5432/postgres -f setup.sql
+# ---------------------------------------------------------------------------
+
+services:
+  minio:
+    image: minio/minio:latest
+    container_name: pgduck_minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - "9000:9000"   # S3 API
+      - "9001:9001"   # web console
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    volumes:
+      - minio_data:/data
+
+  # One-shot job: create the bucket and upload the generated Parquet file.
+  createbucket:
+    image: minio/mc:latest
+    container_name: pgduck_createbucket
+    depends_on:
+      minio:
+        condition: service_healthy
+    # The local ./data folder (with sample_1m.parquet) is mounted read-only.
+    volumes:
+      - ./data:/seed:ro
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 minioadmin minioadmin &&
+      mc mb --ignore-existing local/warehouse &&
+      if [ -f /seed/sample_1m.parquet ]; then
+        mc cp /seed/sample_1m.parquet local/warehouse/sample_1m.parquet &&
+        echo '>>> Uploaded sample_1m.parquet to s3://warehouse/';
+      else
+        echo '!!! data/sample_1m.parquet not found — run: uv run python generate_data.py';
+      fi;
+      mc ls --recursive local/warehouse;
+      "
+
+  postgres:
+    image: pgduckdb/pgduckdb:17-main
+    container_name: pgduck_postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: duckdb
+      POSTGRES_DB: postgres
+    ports:
+      - "5432:5432"
+    depends_on:
+      - minio
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+
+volumes:
+  minio_data:
+  pg_data:

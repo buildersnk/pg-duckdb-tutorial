@@ -1,0 +1,10 @@
+[project]
+name = "pg-duckdb-tutorial"
+version = "0.1.0"
+description = "Interactive first-principles training canvas + runnable lab for pg_duckdb (DuckDB inside Postgres) with MinIO S3 and a 1M-row Parquet file."
+readme = "LAB_README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "streamlit>=1.30",
+    "duckdb>=1.0",
+]
